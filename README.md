@@ -8,12 +8,6 @@
 
 ---
 
-## Pertanyaan yang Dijawab
-
-*Berapa tingkat akurasi dan recall model klasifikasi citra ConvNeXt-Base dalam mengenali pengendara ojek online pada kamera pengawas gerbang motor, serta area citra mana yang disoroti Grad-CAM, seperti jaket, helm, atau latar belakang?*
-
----
-
 ## Cara Menjalankan
 
 Repositori dimulai dengan folder dataset dan keluaran kosong. Tambahkan foto ke `data/raw/` untuk diberi label melalui dashboard, atau simpan foto yang sudah berlabel di `data/image_labeled/`. Setelah itu, latih model dari menu **Pelatihan → Model** atau lewat CLI. Dataset, checkpoint, dan laporan keluaran disimpan secara lokal.
