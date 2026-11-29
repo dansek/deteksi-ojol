@@ -1,7 +1,5 @@
 # Repositori Proyek Akhir: Deteksi Citra Ojek Online di Gerbang Kampus
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com)
-
 **Nama:** Dani Hadimukti
 **NPM:** 251020260014
 **Mata Kuliah:** Image Analytics  
