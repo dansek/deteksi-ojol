@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deteksi Ojol · Gerbang Kampus</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <aside class="sidebar">
+        <div class="brand-group">
+            <span class="brand-mark" aria-hidden="true"><span></span></span>
+            <div><strong>Deteksi Ojol</strong><small>Gerbang Kampus</small></div>
+        </div>
+        <nav class="nav-tabs" aria-label="Navigasi utama">
+            <button class="tab-btn active" type="button" data-tab="tab-infer" aria-current="page"><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-label">Aplikasi</span></button>
+            <details class="config-nav" id="config-nav">
+                <summary class="config-toggle"><span class="nav-icon" aria-hidden="true">◈</span>Pelatihan</summary>
+                <div class="config-items">
+                    <button class="tab-btn" type="button" data-tab="tab-dataset"><span class="nav-label">Dataset</span></button>
+                    <button class="tab-btn" type="button" data-tab="tab-workflow"><span class="nav-label">Model</span></button>
+                </div>
+            </details>
+        </nav>
+        <div class="sidebar-identity">
+            <strong>Dani Hadimukti</strong>
+            <span>NPM 251020260014</span>
+        </div>
+    </aside>
+
+    <div class="workspace">
+        <header class="topbar">
+            <div class="breadcrumb"><span id="view-parent" hidden>Pelatihan /</span><strong id="view-title">Aplikasi</strong></div>
+            <div class="topbar-controls">
+                <div class="model-picker">
+                    <label for="active-model">Model aktif</label>
+                    <select id="active-model" disabled><option value="">Memuat…</option></select>
+                </div>
+                <div class="hardware-status">
+                    <span id="hardware-label">Hardware</span>
+                    <output id="device-label" class="hardware-value" aria-labelledby="hardware-label">–</output>
+                </div>
+            </div>
+        </header>
+        <main>
+        <!-- TAB 5: LIVE TEST & GRAD-CAM -->
+        <section id="tab-infer" class="tab-content active">
+            <div class="live-hero">
+                <div class="hero-copy">
+                    <p class="hero-context">KLASIFIKASI</p>
+                    <h1>Citra Ojek Online</h1>
+                    <p>Pilih model, lalu unggah citra untuk melihat prediksi dan peta sorotannya.</p>
+                </div>
+            </div>
+
+            <div class="panel-grid">
+                <section class="card camera-input">
+                    <h2>Tangkapan kamera</h2>
+                    <input class="visually-hidden" type="file" id="file-upload" accept="image/jpeg,image/png,image/webp" onchange="handleFileSelected(this)">
+                    <label class="upload-dropzone" for="file-upload">
+                        <span id="upload-prompt">Pilih foto (.jpg, .png, .webp)</span>
+                    </label>
+                    <dl class="photo-properties">
+                        <div><dt>Format</dt><dd id="photo-format">–</dd></div>
+                        <div><dt>Mode</dt><dd id="photo-mode">–</dd></div>
+                        <div><dt>Ukuran piksel</dt><dd id="photo-dimensions">–</dd></div>
+                        <div><dt>Rasio aspek</dt><dd id="photo-ratio">–</dd></div>
+                        <div><dt>Ukuran file</dt><dd id="photo-file-size">–</dd></div>
+                    </dl>
+                    <p id="camera-status" class="desc" role="status"></p>
+                    <button id="btn-predict" class="btn btn-primary" type="button" onclick="analyzeUploadedImage()" disabled>Deteksi</button>
+                </section>
+
+                <section class="card camera-output">
+                    <h2>Hasil</h2>
+                    <div class="camera-results">
+                        <section class="camera-subcard">
+                            <h3>Foto asli</h3>
+                            <div class="camera-photo">
+                                <img id="camera-original" alt="Tangkapan kamera yang diunggah" hidden>
+                                <p id="camera-original-empty">Belum ada foto</p>
+                            </div>
+                        </section>
+                        <section class="camera-subcard">
+                            <h3>Model</h3>
+                            <div class="camera-photo">
+                                <img id="gradcam-overlay-view" alt="Bagian foto yang memengaruhi prediksi" hidden>
+                                <p id="gradcam-empty-view">Belum ada hasil</p>
+                            </div>
+                        </section>
+                        <section class="camera-subcard camera-prediction" aria-live="polite">
+                            <h3>Prediksi</h3>
+                            <div class="pred-label" id="pred-class-text">–</div>
+                            <p class="pred-conf" title="Tingkat keyakinan model untuk foto ini">Akurasi <strong id="pred-conf-text">–</strong></p>
+                        </section>
+                    </div>
+                </section>
+            </div>
+        </section>
+
+        <!-- TAB 1: DATASET & PELABELAN -->
+        <section id="tab-dataset" class="tab-content">
+            <div class="section-heading"><h1>Dataset</h1><p>Kelola dan beri label pada citra pengendara untuk pelatihan.</p></div>
+            <div class="dataset-summary" aria-label="Ringkasan dataset">
+                <article class="summary-card">
+                    <span class="summary-icon" aria-hidden="true">▧</span>
+                    <div><p>Citra berlabel</p><strong id="summary-labeled">–</strong></div>
+                </article>
+                <article class="summary-card">
+                    <span class="summary-icon mint" aria-hidden="true">◈</span>
+                    <div><p>Kelas dataset</p><strong id="summary-classes">–</strong></div>
+                </article>
+                <article class="summary-card">
+                    <span class="summary-icon amber" aria-hidden="true">◫</span>
+                    <div><p>Antrean pelabelan</p><strong id="summary-raw">–</strong></div>
+                </article>
+            </div>
+
+            <div class="panel-grid">
+                <div class="card preview-card">
+                    <div class="card-header">
+                        <div><h2>Antrean citra</h2><p class="card-subtitle">Pratinjau gambar sebelum diberi label</p></div>
+                        <span class="counter-badge" id="raw-count-badge">Sisa: 0</span>
+                    </div>
+                    <div class="img-preview-box">
+                        <img id="raw-image-view" alt="Citra Mentah" style="display:none;">
+                        <div id="raw-empty-view" class="empty-state">
+                            <span class="empty-icon" aria-hidden="true">▧</span>
+                            <p>Antrean kosong</p>
+                            <small>Masukkan citra ke <code>data/raw/</code> untuk mulai memberi label.</small>
+                        </div>
+                    </div>
+                    <div class="file-footer" id="raw-file-info">-</div>
+                </div>
+
+                <div class="card control-card">
+                    <h2>Kelola label</h2>
+                    <p class="desc">Pilih kelas atau tekan tombol angka untuk memberi label pada citra.</p>
+                    
+                    <div id="class-buttons-container" class="class-btn-grid">
+                        <!-- Tombol kelas dinamis -->
+                    </div>
+
+                    <div class="stats-box">
+                        <h3>Distribusi kelas</h3>
+                        <div id="labeled-stats-list" class="stats-list">-</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="tab-workflow" class="tab-content">
+            <div class="section-heading">
+                <h1>Model</h1>
+                <p>Tinjau pemrosesan citra, latih model, dan lihat hasil uji dalam satu halaman.</p>
+            </div>
+
+            <section class="workflow-stage" aria-labelledby="workflow-processing-title">
+                <div class="workflow-heading">
+                    <div><h2 id="workflow-processing-title">Persiapan citra</h2><p class="desc">Pratinjau bersifat opsional. Citra latih diproses otomatis saat pelatihan.</p></div>
+                    <span id="processing-badge" class="badge-status idle" role="status">Belum dipratinjau</span>
+                </div>
+                <div class="card full-card">
+                    <div class="processing-controls">
+                        <div class="form-group">
+                            <label for="processing-image">Citra berlabel</label>
+                            <select id="processing-image" disabled><option value="">Pilih citra</option></select>
+                        </div>
+                        <div class="form-group">
+                            <label for="processing-mode">Jalur pemrosesan</label>
+                            <select id="processing-mode">
+                                <option value="training">Pelatihan · dengan variasi</option>
+                                <option value="evaluation">Uji citra · tanpa variasi</option>
+                            </select>
+                        </div>
+                        <button id="processing-run" class="btn btn-primary" type="button" disabled>Jalankan pratinjau</button>
+                    </div>
+                    <p class="desc" id="processing-status" role="status"></p>
+                    <div id="processing-results" hidden>
+                        <div class="processing-pipeline-grid">
+                            <figure class="proc-step">
+                                <figcaption><strong>Citra asli</strong> <span id="processing-original-size"></span></figcaption>
+                                <img id="processing-original" alt="Citra berlabel sebelum diproses">
+                            </figure>
+                            <figure class="proc-step">
+                                <figcaption><strong>Sesuaikan ukuran</strong> <span id="processing-resized-size"></span></figcaption>
+                                <img id="processing-resized" alt="Citra setelah diubah ukurannya">
+                            </figure>
+                            <figure class="proc-step" id="processing-variation">
+                                <figcaption><strong>Variasi untuk latihan</strong></figcaption>
+                                <img id="processing-varied" alt="Citra setelah diberi variasi">
+                            </figure>
+                        </div>
+                        <div class="matrix-card-box">
+                            <h2>Nilai warna yang dibaca model</h2>
+                            <p class="desc">Gambar diubah menjadi angka. Tabel menunjukkan rata-rata tiap warna sebelum dan sesudah nilainya disesuaikan.</p>
+                            <div class="matrix-table-wrapper">
+                                <table class="matrix-table">
+                                    <thead><tr><th>Warna</th><th>Sebelum</th><th>Sesudah</th></tr></thead>
+                                    <tbody id="processing-colors"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="workflow-stage" id="workflow-training" aria-labelledby="workflow-training-title">
+                <div class="workflow-heading">
+                    <div><h2 id="workflow-training-title">Pelatihan model</h2><p class="desc">Pilih pengaturan dan ikuti status dari pembagian data hingga model tersimpan.</p></div>
+                    <span id="train-badge" class="badge-status idle" role="status">Menunggu</span>
+                </div>
+                <div class="panel-grid">
+                    <div class="card control-card">
+                        <h2>Konfigurasi</h2>
+                        <div class="form-group">
+                            <label for="train-model-arch">Base model</label>
+                            <select id="train-model-arch">
+                                <option value="convnext_base.fb_in22k_ft_in1k_384">ConvNeXt-Base</option>
+                                <option value="resnet18">ResNet-18 · lebih ringan</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="train-epochs">Epoch <strong id="lbl-epochs">3</strong></label>
+                            <input type="range" id="train-epochs" min="1" max="10" value="3" oninput="document.getElementById('lbl-epochs').innerText = this.value">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="train-batch">Batch size <strong id="lbl-batch">8</strong></label>
+                            <input type="range" id="train-batch" min="4" max="32" step="4" value="8" oninput="document.getElementById('lbl-batch').innerText = this.value">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="train-lr">Learning rate</label>
+                            <select id="train-lr">
+                                <option value="0.0001">Standar</option>
+                                <option value="0.00005">Lebih pelan</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="train-model-name">Nama model baru</label>
+                            <input id="train-model-name" type="text" maxlength="64" placeholder="Contoh: ojol-resnet-v2" autocomplete="off">
+                        </div>
+
+                        <button id="btn-start-train" class="btn btn-primary" onclick="startTraining()">
+                            Mulai Pelatihan Model
+                        </button>
+                    </div>
+
+                    <div class="card preview-card">
+                        <div class="card-header">
+                            <h2>Monitor pelatihan</h2>
+                        </div>
+
+                        <div class="train-monitor-box">
+                            <ol class="training-phases" aria-label="Tahap pelatihan">
+                                <li data-train-phase="split"><span>Bagi citra latih dan uji</span><span class="phase-status">Menunggu</span></li>
+                                <li data-train-phase="prepare"><span>Siapkan base model</span><span class="phase-status">Menunggu</span></li>
+                                <li data-train-phase="train"><span>Latih model</span><span class="phase-status">Menunggu</span></li>
+                                <li data-train-phase="save"><span>Simpan model</span><span class="phase-status">Menunggu</span></li>
+                            </ol>
+                            <div class="progress-bar-container">
+                                <div id="train-progress-bar" class="progress-bar-fill"></div>
+                            </div>
+                            <div class="epoch-label" id="train-epoch-text">Menunggu proses...</div>
+
+                            <div class="terminal-log" id="train-log-box">
+                                Kemajuan akan muncul setelah pelatihan dimulai.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="workflow-stage" aria-labelledby="workflow-evaluation-title">
+                <div class="workflow-heading">
+                    <div><h2 id="workflow-evaluation-title">Evaluasi model</h2><p class="desc">Ukur performa model aktif pada citra yang disisihkan untuk pengujian.</p></div>
+                    <span id="eval-badge" class="badge-status idle" role="status">Belum diuji</span>
+                </div>
+                <div class="card full-card">
+                    <div class="card-header">
+                        <h2>Hasil evaluasi</h2>
+                        <button class="btn btn-secondary" onclick="runEvaluation(event)">Jalankan Evaluasi</button>
+                    </div>
+
+                    <p id="eval-status" class="desc" role="status"></p>
+                    <div id="eval-result-container" style="display:none; margin-top:1.5rem;">
+                        <div class="metrics-banner">
+                            <div class="metric-card">
+                                <div class="m-val" id="eval-acc">0%</div>
+                                <div class="m-lbl">Prediksi benar</div>
+                            </div>
+                            <div class="metric-card">
+                                <div class="m-val" id="eval-total">0</div>
+                                <div class="m-lbl">Total Sampel Uji</div>
+                            </div>
+                        </div>
+
+                        <div class="matrix-card-box">
+                            <h3>Perbandingan label dan prediksi</h3>
+                            <div id="eval-matrix-table" class="matrix-table-wrapper"></div>
+                        </div>
+                        <div id="eval-class-metrics" class="matrix-table-wrapper"></div>
+                    </div>
+
+                    <div id="eval-empty-placeholder" class="empty-state">
+                        <p>Mulai evaluasi untuk melihat seberapa baik model mengenali gambar uji.</p>
+                    </div>
+                </div>
+            </section>
+        </section>
+
+        </main>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

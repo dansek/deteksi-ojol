@@ -1,0 +1,17 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+.DS_Store
+
+# Virtual environment
+.venv/
+venv/
+ENV/
+
+# Dataset dan keluaran lokal. Simpan hanya penanda folder kosong.
+/data/**
+!/data/**/
+!/data/**/.gitkeep
+/output/**
+!/output/.gitkeep
