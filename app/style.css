@@ -178,7 +178,7 @@ main { max-width: 1510px; margin: 0 auto; padding: 26px clamp(18px, 3vw, 40px) 4
 .panel-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 #workflow-training .panel-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-auto-rows: 1fr; align-items: stretch; }
 #workflow-training .panel-grid > .card, .train-monitor-box { display: flex; flex-direction: column; }
-#btn-start-train { align-self: flex-start; margin-top: auto; }
+#btn-start-train { align-self: flex-end; margin-top: auto; }
 .train-monitor-box { flex: 1; }
 #tab-dataset .panel-grid { grid-auto-rows: 1fr; align-items: stretch; }
 #tab-infer .panel-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); grid-auto-rows: 1fr; align-items: stretch; }
@@ -229,7 +229,8 @@ main { max-width: 1510px; margin: 0 auto; padding: 26px clamp(18px, 3vw, 40px) 4
 .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
 .btn-secondary { color: var(--primary); background: #edf2ff; border-color: #d6e0fc; }
 .btn-secondary:hover { background: #e2eaff; }
-.class-btn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
+.class-btn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; margin: 14px 0; }
+#class-buttons-container { display: contents; }
 .btn-cls-action { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #f6f8fc; border-color: #dce5f0; color: var(--text-main); text-align: left; min-width: 0; }
 .btn-cls-action strong { overflow-wrap: anywhere; }
 .btn-cls-action:hover:not(:disabled) { background: #eaf0ff; border-color: #b6c9ff; }

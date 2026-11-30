@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from pipeline import image_digest, image_files, labeled_classes, split_dataset
+from pipeline import image_digest, image_files, labeled_classes, prepare_splits, split_dataset
 
 DIR_DATA = ROOT / "data"
 DIR_RAW = DIR_DATA / "raw"
@@ -39,7 +39,7 @@ def main():
             parser.error(f"Folder demo tidak ditemukan: {source}")
         demo_classes = labeled_classes(source)
         try:
-            split_dataset(source, demo_classes)
+            split_dataset(source, demo_classes, validation=True)
             samples = {name: image_files(source / name)[:20] for name in demo_classes}
             for name, paths in samples.items():
                 # Pertahankan struktur subfolder agar nama berkas yang sama tetap terpisah.
@@ -47,8 +47,8 @@ def main():
                     target = DIR_LABELED / path.relative_to(source)
                     if target.exists() or target.is_symlink():
                         raise ValueError(f"Tujuan sudah ada: {target}")
-                if len({image_digest(path) for path in paths}) < 2:
-                    raise ValueError(f"20 citra awal kelas {name} harus memuat minimal dua citra berbeda.")
+                if len({image_digest(path) for path in paths}) < 3:
+                    raise ValueError(f"20 citra awal kelas {name} harus memuat minimal tiga citra berbeda.")
         except ValueError as exc:
             parser.error(str(exc))
         for paths in samples.values():
@@ -65,10 +65,10 @@ def main():
         print(f" - Kelas '{name}': {count} citra")
     print(f"\nTotal Citra Berlabel: {sum(counts.values())}")
     try:
-        train, test = split_dataset(DIR_LABELED, classes)
+        _, train, validation, test, test_source = prepare_splits(DIR_DATA)
     except ValueError as exc:
         raise SystemExit(f"[PERINGATAN] {exc}") from exc
-    print(f"[INFO] Dataset siap: {len(train)} citra latih dan {len(test)} citra uji.")
+    print(f"[INFO] Dataset siap: {len(train)} citra latih, {len(validation)} validasi, dan {len(test)} uji dari data/{test_source}.")
 
 
 if __name__ == "__main__":

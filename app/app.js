@@ -1,5 +1,6 @@
 // Logika Frontend Image Analytics Studio
 let currentRawFile = null;
+let movingRawFile = false;
 let selectedPhoto = null;
 let readyPhoto = null;
 let originalPreviewUrl = null;
@@ -23,11 +24,12 @@ function clearModelResults() {
     clearCameraResult();
 }
 
-function updateModelPicker(models) {
+function updateModelPicker(models, preferred) {
     const previous = modelPicker.value;
     modelPicker.replaceChildren(...models.map(name => new Option(`${name}.pt`, name)));
     if (!models.length) modelPicker.add(new Option('Belum ada model', ''));
-    if (models.includes(previous)) modelPicker.value = previous;
+    const selected = models.includes(preferred) ? preferred : previous;
+    if (models.includes(selected)) modelPicker.value = selected;
     modelPicker.disabled = !models.length;
     if (modelPicker.value !== previous) clearModelResults();
 }
@@ -172,25 +174,31 @@ async function fetchNextRaw() {
     }
 }
 
-async function labelCurrentFile(clsName) {
-    if (!currentRawFile) return;
+async function moveCurrentFile(endpoint, extra = {}) {
+    if (!currentRawFile || movingRawFile) return;
+    movingRawFile = true;
     try {
-        const res = await fetch('/api/label', {
+        const res = await fetch(endpoint, {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({ file: currentRawFile, class: clsName })
+            body: JSON.stringify({ file: currentRawFile, ...extra })
         });
         const result = await res.json();
         if (result.success) {
-            fetchNextRaw();
+            await fetchNextRaw();
             fetchStatus();
         } else {
             alert(result.error);
         }
     } catch (e) {
         console.error(e);
+    } finally {
+        movingRawFile = false;
     }
 }
+
+const labelCurrentFile = clsName => moveCurrentFile('/api/label', { class: clsName });
+const skipCurrentFile = () => moveCurrentFile('/api/skip');
 
 async function loadProcessingImages() {
     const revision = ++processingRevision;
@@ -294,7 +302,7 @@ async function startTraining() {
     const arch = document.getElementById('train-model-arch').value;
     const name = document.getElementById('train-model-name').value.trim();
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(name)) {
-        alert('Isi nama model dengan huruf, angka, tanda hubung, atau garis bawah.');
+        alert('Awali nama model dengan huruf atau angka, lalu gunakan huruf, angka, tanda hubung, atau garis bawah.');
         document.getElementById('train-model-name').focus();
         return;
     }
@@ -349,7 +357,7 @@ function renderTrainingStatus(training) {
     document.getElementById('btn-start-train').disabled = training.status === 'running';
 
     const phaseMessages = {
-        split: 'Membagi citra latih dan uji…',
+        split: 'Membagi citra latih, validasi, dan uji…',
         prepare: 'Menyiapkan base model…',
         train: `Epoch selesai: ${training.epoch}/${training.total_epochs}`,
         save: 'Menyimpan model…',
@@ -364,11 +372,17 @@ function renderTrainingStatus(training) {
 
     const log = [];
     if (training.split_counts) {
-        log.push(`${training.split_counts.train} citra latih · ${training.split_counts.test} citra uji`);
+        const {train, validation, test, test_source: source} = training.split_counts;
+        log.push(`${train} citra latih · ${validation} validasi · ${test} uji dari data/${source}`);
     }
+    const percent = value => value.toLocaleString('id-ID', {style: 'percent', maximumFractionDigits: 2});
     for (const item of training.logs) {
-        log.push(`Epoch ${item.epoch} · Loss ${item.loss}`);
+        log.push(`Epoch ${item.epoch} · Loss ${item.loss} · Akurasi validasi ${percent(item.validation_accuracy)} · Akurasi seimbang ${percent(item.validation_balanced_accuracy)}`);
     }
+    if (training.logs.length) {
+        log.push(`Epoch terbaik ${training.logs.at(-1).best_epoch}`);
+    }
+    if (training.warning) log.push(training.warning);
     if (training.error_message) log.push(training.error_message);
     document.getElementById('train-log-box').textContent = log.join('\n')
         || 'Rincian muncul saat pelatihan berjalan.';
@@ -380,10 +394,11 @@ async function pollTrainingStatus() {
         if (!response.ok) throw new Error('Status pelatihan gagal dimuat.');
         const data = await response.json();
         renderTrainingStatus(data.training);
-        if (data.training.status !== 'running') {
+        if (data.training.status !== 'running' && trainPollInterval) {
             clearInterval(trainPollInterval);
             trainPollInterval = null;
-            updateModelPicker(data.models);
+            // Pilih model yang baru dilatih agar evaluasi tidak memakai model sebelumnya.
+            updateModelPicker(data.models, data.training.status === 'completed' ? data.training.model : undefined);
         }
     } catch (error) {
         document.getElementById('train-epoch-text').textContent = 'Status belum bisa dimuat. Mencoba lagi…';
@@ -583,11 +598,14 @@ async function analyzeUploadedImage() {
 
 // Keyboard Shortcut Listener untuk Pelabelan di Tab 1
 window.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    // Abaikan pintasan browser (misalnya Cmd+0) dan tombol yang ditahan.
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
 
     // Jika sedang di tab dataset
     const activeTab = document.querySelector('.tab-content.active');
     if (activeTab && activeTab.id === 'tab-dataset') {
+        if (e.key === '0') skipCurrentFile();
         const keyNum = parseInt(e.key);
         if (!isNaN(keyNum) && keyNum >= 1 && keyNum <= 9) {
             const btns = document.querySelectorAll('#class-buttons-container .btn');

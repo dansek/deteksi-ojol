@@ -4,7 +4,7 @@
 Menyediakan API & Antarmuka Web untuk 5 Tahapan End-to-End:
 1. Dataset & Pelabelan (Labeler citra mentah dari data/raw ke data/image_labeled/<kelas>)
 2. Image Processing & Parameter Augmentasi
-3. Pembuatan Model & Live Training (ConvNeXt-Base / ResNet / MobileNet)
+3. Pembuatan Model & Live Training (ConvNeXt-Base atau ResNet-18)
 4. Evaluasi Metrik & Confusion Matrix
 5. Live Testing / Inferensi Citra Baru + Heatmap Grad-CAM
 """
@@ -37,7 +37,6 @@ import numpy as np
 from PIL import Image
 from matplotlib import colormaps
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 import timm
@@ -50,20 +49,21 @@ from pipeline import (
     DEFAULT_ARCH,
     IMAGE_SIZE,
     SUPPORTED_EXTS,
-    ImageDataset,
     classification_metrics,
     evaluation_dataset,
     image_processing_steps,
     image_transform,
     labeled_classes,
     read_checkpoint,
+    prepare_splits,
     save_checkpoint,
-    split_dataset,
+    train_classifier,
 )
 
 DIR_DATA = ROOT / "data"
 DIR_RAW = DIR_DATA / "raw"
 DIR_LABELED = DIR_DATA / "image_labeled"
+DIR_SKIPPED = DIR_DATA / "lewati"
 DIR_OUTPUT = ROOT / "output"
 DIR_VIS = DIR_OUTPUT / "visualisasi"
 
@@ -85,6 +85,7 @@ TRAIN_STATE = {
     "current_loss": 0.0,
     "logs": [],
     "error_message": "",
+    "warning": "",
 }
 
 TRAIN_ARCHITECTURES = {DEFAULT_ARCH, "resnet18"}
@@ -121,6 +122,18 @@ def class_folder(name):
     if folder.is_symlink():
         raise ValueError("Folder kelas tidak boleh berupa tautan simbolis.")
     return folder
+
+
+def move_raw_image(file, folder):
+    with LABEL_LOCK:
+        source = raw_image(file)
+        folder.mkdir(exist_ok=True)
+        target = folder / source.name
+        counter = 1
+        while target.exists() or target.is_symlink():
+            target = folder / f"{source.stem}_{counter}{source.suffix}"
+            counter += 1
+        shutil.move(str(source), str(target))
 
 
 def get_raw_files():
@@ -221,45 +234,32 @@ def run_training_thread(epochs, batch_size, lr, model_arch, model_path):
         TRAIN_STATE["logs"] = []
         TRAIN_STATE["error_message"] = ""
 
-        classes = get_labeled_classes()
-        train_samples, test_samples = split_dataset(DIR_LABELED, classes)
-        TRAIN_STATE.update(phase="prepare", split_counts={"train": len(train_samples), "test": len(test_samples)})
+        classes, train, validation, test, test_source = prepare_splits(DIR_DATA)
+        TRAIN_STATE.update(phase="prepare", split_counts={
+            "train": len(train), "validation": len(validation), "test": len(test),
+            "test_source": test_source,
+        })
 
-        train_transform = image_transform(training=True)
+        def report_start():
+            TRAIN_STATE["phase"] = "train"
 
-        dataset = ImageDataset(DIR_LABELED, train_samples, train_transform)
-        loader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
-        try:
-            model = timm.create_model(model_arch, pretrained=True, num_classes=len(classes))
-        except Exception:
-            model = timm.create_model(model_arch, pretrained=False, num_classes=len(classes))
-        
-        model.to(DEVICE)
-        criterion = nn.CrossEntropyLoss()
-        optimizer = torch.optim.AdamW(model.parameters(), lr=lr)
+        def report_epoch(item):
+            TRAIN_STATE.update(epoch=item["epoch"], current_loss=item["loss"])
+            TRAIN_STATE["logs"].append(item)
+            print(f"[Training] Epoch {item['epoch']}/{epochs} | Loss {item['loss']:.4f}"
+                  f" | Akurasi validasi {item['validation_accuracy']:.2%}"
+                  f" | Akurasi seimbang {item['validation_balanced_accuracy']:.2%}")
 
-        TRAIN_STATE["phase"] = "train"
-        for ep in range(1, epochs + 1):
-            model.train()
-            total_loss = 0.0
-            for imgs, labels in loader:
-                imgs, labels = imgs.to(DEVICE), labels.to(DEVICE)
-                optimizer.zero_grad()
-                preds = model(imgs)
-                loss = criterion(preds, labels)
-                loss.backward()
-                optimizer.step()
-                total_loss += loss.item() * len(labels)
-
-            avg_loss = total_loss / len(dataset)
-            TRAIN_STATE["epoch"] = ep
-            TRAIN_STATE["current_loss"] = round(avg_loss, 4)
-            TRAIN_STATE["logs"].append({"epoch": ep, "loss": round(avg_loss, 4)})
-            print(f"[Training] Epoch [{ep}/{epochs}] - Loss: {avg_loss:.4f}")
-            time.sleep(0.1)
-
+        model, training = train_classifier(
+            DIR_LABELED, classes, train, validation, model_arch, DEVICE,
+            epochs, batch_size, lr, report_epoch, on_start=report_start,
+        )
+        if training.get("warning"):
+            TRAIN_STATE["warning"] = training["warning"]
+            print(f"[PERINGATAN] {training['warning']}")
         TRAIN_STATE["phase"] = "save"
-        save_checkpoint(model_path, model, model_arch, classes, test_samples, overwrite=False)
+        save_checkpoint(model_path, model, model_arch, classes, test,
+                        overwrite=False, training=training, test_source=test_source)
         print(f"[INFO] Training selesai. Model tersimpan di {model_path}")
 
         TRAIN_STATE["status"] = "completed"
@@ -370,16 +370,19 @@ class StudioHandler(BaseHTTPRequestHandler):
                 body = json.loads(raw_body.decode("utf-8"))
                 target_cls = body.get("class")
                 target_folder = class_folder(target_cls)
-                with LABEL_LOCK:
-                    file_p = raw_image(body.get("file", ""))
-                    target_folder.mkdir(exist_ok=True)
-                    target_dest = target_folder / file_p.name
-                    counter = 1
-                    while target_dest.exists() or target_dest.is_symlink():
-                        target_dest = target_folder / f"{file_p.stem}_{counter}{file_p.suffix}"
-                        counter += 1
-                    shutil.move(str(file_p), str(target_dest))
+                move_raw_image(body.get("file", ""), target_folder)
                 self.send_json(200, {"success": True, "message": f"Dipindahkan ke {target_cls}"})
+            except (AttributeError, TypeError, ValueError) as exc:
+                self.send_json(400, {"success": False, "error": str(exc)})
+            except OSError as exc:
+                self.send_json(500, {"success": False, "error": str(exc)})
+            return
+
+        if parsed.path == "/api/skip":
+            try:
+                body = json.loads(raw_body.decode("utf-8"))
+                move_raw_image(body.get("file", ""), DIR_SKIPPED)
+                self.send_json(200, {"success": True, "message": "Dipindahkan ke data/lewati/"})
             except (AttributeError, TypeError, ValueError) as exc:
                 self.send_json(400, {"success": False, "error": str(exc)})
             except OSError as exc:
@@ -404,7 +407,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/train/start":
             try:
                 body = json.loads(raw_body.decode("utf-8")) if raw_body else {}
-                epochs = int(body.get("epochs", 3))
+                epochs = int(body.get("epochs", 5))
                 batch_size = int(body.get("batch_size", 8))
                 lr = float(body.get("lr", 1e-4))
                 if epochs < 1 or batch_size < 1 or not math.isfinite(lr) or lr <= 0:
@@ -414,7 +417,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     raise ValueError("Model dasar tersebut tidak tersedia untuk pelatihan.")
                 name = body.get("model_name", f"model-{uuid4().hex[:10]}")
                 if not isinstance(name, str) or not MODEL_NAME.fullmatch(name):
-                    raise ValueError("Nama model harus 1–64 karakter. Gunakan huruf, angka, tanda hubung, atau garis bawah.")
+                    raise ValueError("Nama model harus 1–64 karakter dan diawali huruf atau angka. Gunakan huruf, angka, tanda hubung, atau garis bawah.")
                 target = DIR_OUTPUT / f"{name}.pt"
 
                 with TRAIN_LOCK:
@@ -427,7 +430,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     TRAIN_STATE.update(
                         status="running", phase="split", split_counts=None,
                         model=name, epoch=0, total_epochs=epochs,
-                        current_loss=0, logs=[], error_message="",
+                        current_loss=0, logs=[], error_message="", warning="",
                     )
                     thread = threading.Thread(
                         target=run_training_thread, args=(epochs, batch_size, lr, arch, target), daemon=True,
@@ -455,7 +458,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 classes = metadata["classes"]
                 eval_tf = image_transform()
                 try:
-                    ds = evaluation_dataset(DIR_LABELED, metadata, eval_tf)
+                    ds = evaluation_dataset(DIR_DATA, metadata, eval_tf)
                 except ValueError as exc:
                     self.send_json(400, {"error": str(exc)})
                     return
@@ -482,7 +485,7 @@ class StudioHandler(BaseHTTPRequestHandler):
 
                 self.send_json(200, {
                     "accuracy": round(acc * 100, 2),
-                    "split": "held_out",
+                    "split": metadata.get("test_source", "image_labeled"),
                     "decision_rule": "argmax",
                     "metrics_per_class": classification_metrics(cm_matrix, classes),
                     "total_samples": len(y_true),

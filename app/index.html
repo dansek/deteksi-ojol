@@ -137,8 +137,11 @@
                     <h2>Kelola label</h2>
                     <p class="desc">Pilih kelas atau tekan tombol angka untuk memberi label pada citra.</p>
                     
-                    <div id="class-buttons-container" class="class-btn-grid">
-                        <!-- Tombol kelas dinamis -->
+                    <div class="class-btn-grid">
+                        <div id="class-buttons-container">
+                            <!-- Tombol kelas dinamis -->
+                        </div>
+                        <button class="btn btn-cls-action btn-skip" type="button" onclick="skipCurrentFile()"><strong>Lewati foto tidak jelas</strong> <kbd>0</kbd></button>
                     </div>
 
                     <div class="stats-box">
@@ -222,8 +225,8 @@
                         </div>
 
                         <div class="form-group">
-                            <label for="train-epochs">Epoch <strong id="lbl-epochs">3</strong></label>
-                            <input type="range" id="train-epochs" min="1" max="10" value="3" oninput="document.getElementById('lbl-epochs').innerText = this.value">
+                            <label for="train-epochs">Epoch <strong id="lbl-epochs">5</strong></label>
+                            <input type="range" id="train-epochs" min="1" max="10" value="5" oninput="document.getElementById('lbl-epochs').innerText = this.value">
                         </div>
 
                         <div class="form-group">
@@ -256,7 +259,7 @@
 
                         <div class="train-monitor-box">
                             <ol class="training-phases" aria-label="Tahap pelatihan">
-                                <li data-train-phase="split"><span>Bagi citra latih dan uji</span><span class="phase-status">Menunggu</span></li>
+                                <li data-train-phase="split"><span>Bagi citra latih, validasi, dan uji</span><span class="phase-status">Menunggu</span></li>
                                 <li data-train-phase="prepare"><span>Siapkan base model</span><span class="phase-status">Menunggu</span></li>
                                 <li data-train-phase="train"><span>Latih model</span><span class="phase-status">Menunggu</span></li>
                                 <li data-train-phase="save"><span>Simpan model</span><span class="phase-status">Menunggu</span></li>

@@ -21,7 +21,7 @@ import timm
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from pipeline import IMAGE_SIZE, image_transform, read_checkpoint
+from pipeline import IMAGE_SIZE, image_files, image_transform, read_checkpoint
 
 DIR_DATA = ROOT / "data/image_labeled"
 DIR_OUTPUT = ROOT / "output"
@@ -54,7 +54,7 @@ def main():
         if not target_img_path.is_file():
             parser.error(f"Citra tidak ditemukan: {target_img_path}")
     else:
-        all_imgs = list(DIR_DATA.rglob("*.jpg")) + list(DIR_DATA.rglob("*.png"))
+        all_imgs = image_files(DIR_DATA)
         if not all_imgs:
             print("[ERROR] Tidak ada citra untuk diuji di data/image_labeled/.")
             return

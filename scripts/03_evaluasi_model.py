@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 
 from pipeline import image_transform, classification_metrics, evaluation_dataset, read_checkpoint
 
-DIR_DATA = ROOT / "data/image_labeled"
+DIR_DATA = ROOT / "data"
 DIR_OUTPUT = ROOT / "output"
 
 DEVICE = "mps" if torch.backends.mps.is_available() else ("cuda" if torch.cuda.is_available() else "cpu")
@@ -94,7 +94,7 @@ def main():
     # Simpan hasil berangka dalam format JSON dan CSV (sesuai template dosen)
     metrics = classification_metrics(cm, classes)
     laporan = {
-        "split": "held_out",
+        "split": metadata.get("test_source", "image_labeled"),
         "decision_rule": "argmax",
         "metrics_per_class": metrics,
         "model_file": str(model_path.name),
